@@ -147,7 +147,8 @@ button.row:active{filter:brightness(1.3)}
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="zoom" hidden><img alt=""></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<!-- the checksum is the one cdnjs publishes for this file: the browser refuses the library if it has been changed -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js" integrity="sha512-iFU+yF1keEaLDC9HEwPfLMSRaS0unBHE14GEgx6pQKJXjp5v0tvX8xpfp2lgJ62XEjbYp/M5C3CAmej/PWXMyA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script>
 (function(){
   var PRE='swhand-',KEY='swhand-v1',PKEY='swhand-prefs',app=document.getElementById('app'),PHASES=['Summon','Move','Build','Attack','Magic','Draw'];
@@ -167,9 +168,26 @@ button.row:active{filter:brightness(1.3)}
   // ---- the cards' pictures: the tablet sends each one once, in pieces; they are kept while this page is open ----
   var ART={},PART={},ASKED={};
   function want(cards){var q=[];(cards||[]).forEach(function(c){if(c.p&&ART[c.p]==null&&!ASKED[c.p]){ASKED[c.p]=1;q.push(c.p)}});if(q.length)send({k:'art',q:q})}
-  function gotArt(m){if(!m.n){ART[m.p]='';return true}var a=PART[m.p]||(PART[m.p]={n:m.n,d:[],got:0});if(a.d[m.i]==null){a.d[m.i]=m.d;a.got++}if(a.got<a.n)return false;
-    delete PART[m.p];try{var s=a.d.join(''),k=s.indexOf(','),bin=atob(s.slice(k+1)),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
-      ART[m.p]=URL.createObjectURL(new Blob([u],{type:s.slice(5,s.indexOf(';'))}))}catch(e){ART[m.p]=''}return true}
+  function gotArt(m){var p=str(m.p,160),n=num(m.n,400),i=num(m.i,400);if(!p||!ASKED[p]||ART[p]!=null)return false; // only a picture this phone asked for, and only once
+    if(!n){ART[p]='';return true}if(i>=n||typeof m.d!=='string'||m.d.length>20000)return false;
+    var a=PART[p]||(PART[p]={n:n,d:[],got:0});if(a.n!==n)return false;if(a.d[i]==null){a.d[i]=m.d;a.got++}if(a.got<a.n)return false;
+    delete PART[p];try{var s=a.d.join(''),k=s.indexOf(','),type=s.slice(5,s.indexOf(';'));if(!/^image\/(webp|jpeg|png)$/.test(type))throw 0; // a picture, and nothing else
+      var bin=atob(s.slice(k+1)),u=new Uint8Array(bin.length);for(var j=0;j<bin.length;j++)u[j]=bin.charCodeAt(j);
+      ART[p]=URL.createObjectURL(new Blob([u],{type:type}))}catch(e){ART[p]=''}return true}
+
+  // ---- what the tablet sends is made plain before it is shown: numbers are numbers, words are short words, lists are lists.
+  //      The page trusts nothing by its shape, so a stranger posing as a tablet cannot put anything but text and numbers on the screen ----
+  function num(x,max){x=Math.floor(+x);return x>=0&&x<=(max||9999)?x:0}
+  function str(x,n){return x==null?'':String(x).slice(0,n||200)}
+  function words(a,n,len){var L=[];if(Array.isArray(a))for(var i=0;i<a.length&&i<n;i++)L.push(str(a[i],len));return L}
+  function fixCard(c){if(!c||typeof c!=='object')c={};
+    return{c:str(c.c,120),p:str(c.p,160),n:str(c.n,80),k:str(c.k,12),s:str(c.s,120),cost:num(c.cost,99),life:num(c.life,99),atk:num(c.atk,99),rng:c.rng?1:0,ph:str(c.ph,20),st:c.st?1:0,now:str(c.now,80),ab:words(c.ab,6,60),tx:words(c.tx,6,900)}}
+  function fixCards(a,n){var L=[];if(Array.isArray(a))for(var i=0;i<a.length&&i<(n||300);i++)L.push(fixCard(a[i]));return L}
+  function fixState(m){var f=m.foe&&typeof m.foe==='object'?m.foe:{},s=m.set&&typeof m.set==='object'?m.set:null,w=m.owe&&typeof m.owe==='object'?m.owe:null;
+    return{k:'state',idle:m.idle?1:0,name:str(m.name,16),fac:str(m.fac,40),col:str(m.col,9),set:s&&{mus:str(s.mus,20),sfx:str(s.sfx,20),fx:str(s.fx,20)},
+      magic:num(m.magic,99),max:num(m.max,30),setup:m.setup?1:0,phase:num(m.phase,5),phn:str(m.phn,20),mine:m.mine?1:0,turn:num(m.turn),who:str(m.who,16),
+      hand:fixCards(m.hand,60),draw:num(m.draw,999),disc:num(m.disc,999),dx:fixCards(m.dx),fx:fixCards(m.fx),bd:m.bd==null?null:fixCards(m.bd),fb:m.fb==null?null:fixCards(m.fb),
+      pick:str(m.pick,120),owe:w&&num(w.n,60)?{n:num(w.n,60),why:str(w.why,80)}:null,foe:{name:str(f.name,16),fac:str(f.fac,40),hand:num(f.hand,99),magic:num(f.magic,99)},over:m.over?1:0}}
 
   // ---- the link ----
   function send(m){try{if(conn&&conn.open)conn.send(m)}catch(e){}}
@@ -189,15 +207,15 @@ button.row:active{filter:brightness(1.3)}
   // the link dropped: the hand stays on the screen while the phone tries again
   function gone(){if(V.view==='start')return;drop();V.lost=true;draw();if(tries++<60)retryT=setTimeout(link,tries<5?1500:4000)}
   function onMsg(m){if(!m||typeof m!=='object')return;
-    if(m.k==='seats'){V.seats=m;V.view='seats'}
+    if(m.k==='seats'){var nm=words(m.names,2,16),tk=Array.isArray(m.taken)?m.taken:[];V.seats={names:[nm[0]||'Player One',nm[1]||'Player Two'],taken:[!!tk[0],!!tk[1]],solo:m.solo?1:0};V.view='seats'}
     else if(m.k==='wait')V.view='wait';
-    else if(m.k==='ok'){V.seat=m.seat;V.tok=m.tok||'';keep();V.view='hand';awake();PART={};ASKED={};V.lib={};if(PREF.name)send({k:'name',name:PREF.name})} // a new link: pictures on their way are asked for again, and the tablet is told this player's name
-    else if(m.k==='state'){V.st=m;V.view='hand';want(m.hand);
+    else if(m.k==='ok'){V.seat=m.seat===1?1:0;V.tok=str(m.tok,40);keep();V.view='hand';awake();PART={};ASKED={};V.lib={};if(PREF.name)send({k:'name',name:PREF.name})} // a new link: pictures on their way are asked for again, and the tablet is told this player's name
+    else if(m.k==='state'){m=fixState(m);V.st=m;V.view='hand';want(m.hand);
       if(V.lib.mine&&V.lib.mine.fac!==m.fac)delete V.lib.mine;if(V.lib.foe&&(!m.foe||V.lib.foe.fac!==m.foe.fac))delete V.lib.foe; // a new battle can bring new factions: their cards are asked for again
       need()}
     else if(m.k==='art'){if(!gotArt(m))return}
-    else if(m.k==='lib'){V.lib[m.foe?'foe':'mine']=m;want(m.cards)}
-    else if(m.k==='no'){toast(m.why||'The tablet said no.');if(m.seat){V.seat=null;V.tok='';keep();hello()}}
+    else if(m.k==='lib'){var lb={foe:m.foe?1:0,fac:str(m.fac,40),cards:fixCards(m.cards)};V.lib[lb.foe?'foe':'mine']=lb;want(lb.cards)}
+    else if(m.k==='no'){toast(str(m.why,200)||'The tablet said no.');if(m.seat){V.seat=null;V.tok='';keep();hello()}}
     else if(m.k==='bye'){V.seat=null;V.tok='';V.st=null;keep();drop();V.lost=false;V.view='start';V.msg='The tablet let this phone go.'}
     draw()}
   // what the open tab still lacks is asked for: a faction's cards, or pictures
